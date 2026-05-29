@@ -1,0 +1,215 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  admin
+  pelanggan
+  kurir
+}
+
+enum StatusPesanan {
+  menunggu_konfirmasi
+  dikonfirmasi
+  menunggu_kurir
+  kurir_menuju_pickup
+  pickup_selesai
+  sedang_diproses
+  siap_antar
+  kurir_menuju_antar
+  delivery_selesai
+  selesai
+  dibatalkan
+}
+
+enum MetodePembayaran {
+  cod
+  cash_kurir
+  cash_admin
+  transfer
+}
+
+enum StatusPembayaran {
+  menunggu
+  menunggu_konfirmasi
+  lunas
+  ditolak
+}
+
+enum JenisTugas {
+  pickup
+  delivery
+}
+
+enum StatusTugas {
+  menunggu
+  menuju_lokasi
+  selesai
+}
+
+model User {
+  id         String   @id @default(cuid())
+  name       String
+  email      String   @unique
+  password   String
+  role       Role     @default(pelanggan)
+  phone      String?
+  photo      String?
+  fcm_token  String?
+  is_active  Boolean  @default(true)
+  lat        Float?
+  lng        Float?
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  pesanan       Pesanan[]
+  kurir_tugas   KurirTugas[]
+  rating        Rating[]
+  notifikasi    Notifikasi[]
+  pembayaran_konfirmasi Pembayaran[] @relation("KonfirmasiOleh")
+  status_log    StatusPesananLog[] @relation("DibuatOleh")
+
+  @@map("users")
+}
+
+model PaketLayanan {
+  id              String   @id @default(cuid())
+  name            String
+  description     String?
+  price_per_kg    Float
+  estimation_days Int
+  is_active       Boolean  @default(true)
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  pesanan Pesanan[]
+
+  @@map("paket_layanan")
+}
+
+model Pesanan {
+  id              String        @id @default(cuid())
+  kode_pesanan    String        @unique
+  user_id         String
+  paket_id        String
+  estimasi_berat  Float
+  berat_aktual    Float?
+  total_harga     Float
+  alamat_pickup   String
+  lat             Float
+  lng             Float
+  tanggal_pickup  DateTime
+  jam_pickup      String
+  catatan         String?
+  qr_code         String?       @db.Text
+  status          StatusPesanan @default(menunggu_konfirmasi)
+  created_at      DateTime      @default(now())
+  updated_at      DateTime      @updatedAt
+
+  user        User              @relation(fields: [user_id], references: [id])
+  paket       PaketLayanan      @relation(fields: [paket_id], references: [id])
+  pembayaran  Pembayaran?
+  kurir_tugas KurirTugas[]
+  status_log  StatusPesananLog[]
+  rating      Rating?
+  notifikasi  Notifikasi[]
+
+  @@map("pesanan")
+}
+
+model Pembayaran {
+  id                  String           @id @default(cuid())
+  pesanan_id          String           @unique
+  metode              MetodePembayaran
+  status              StatusPembayaran @default(menunggu)
+  foto_bukti_url      String?
+  dikonfirmasi_oleh   String?
+  tanggal_konfirmasi  DateTime?
+  created_at          DateTime         @default(now())
+  updated_at          DateTime         @updatedAt
+
+  pesanan       Pesanan @relation(fields: [pesanan_id], references: [id], onDelete: Cascade)
+  konfirmasi_by User?   @relation("KonfirmasiOleh", fields: [dikonfirmasi_oleh], references: [id])
+
+  @@map("pembayaran")
+}
+
+model KurirTugas {
+  id             String     @id @default(cuid())
+  pesanan_id     String
+  kurir_id       String
+  jenis          JenisTugas
+  status         StatusTugas @default(menunggu)
+  foto_bukti_url String?
+  created_at     DateTime   @default(now())
+  updated_at     DateTime   @updatedAt
+
+  pesanan Pesanan @relation(fields: [pesanan_id], references: [id], onDelete: Cascade)
+  kurir   User    @relation(fields: [kurir_id], references: [id])
+
+  @@map("kurir_tugas")
+}
+
+model StatusPesananLog {
+  id         String   @id @default(cuid())
+  pesanan_id String
+  status     String
+  keterangan String?
+  dibuat_oleh String?
+  created_at DateTime @default(now())
+
+  pesanan   Pesanan @relation(fields: [pesanan_id], references: [id], onDelete: Cascade)
+  user      User?   @relation("DibuatOleh", fields: [dibuat_oleh], references: [id])
+
+  @@map("status_pesanan")
+}
+
+model Rating {
+  id         String   @id @default(cuid())
+  pesanan_id String   @unique
+  user_id    String
+  kurir_id   String?
+  bintang    Int
+  ulasan     String?
+  created_at DateTime @default(now())
+
+  pesanan Pesanan @relation(fields: [pesanan_id], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [user_id], references: [id])
+
+  @@map("rating")
+}
+
+model Notifikasi {
+  id         String   @id @default(cuid())
+  user_id    String
+  pesanan_id String?
+  judul      String
+  pesan      String
+  is_read    Boolean  @default(false)
+  created_at DateTime @default(now())
+
+  user    User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  pesanan Pesanan? @relation(fields: [pesanan_id], references: [id], onDelete: SetNull)
+
+  @@map("notifikasi")
+}
+
+model RekeningBank {
+  id              String   @id @default(cuid())
+  nama_bank       String
+  nomor_rekening  String
+  atas_nama       String
+  is_active       Boolean  @default(true)
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  @@map("rekening_bank")
+}
